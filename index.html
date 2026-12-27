@@ -438,6 +438,20 @@
                 cachedAdvisors = a.docs.map(d => ({ id: d.id, ...d.data() }));
                 cachedFeedbacks = f.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0));
                 if (s.exists()) cachedSettings = { ...DEFAULT_SETTINGS, ...s.data() };
+
+                // Sync advisor points with actual feedback count (10 pts per feedback)
+                for (const adv of cachedAdvisors) {
+                    const actualCount = cachedFeedbacks.filter(fb => fb.advisorId === adv.id).length;
+                    const actualPoints = actualCount * 10;
+                    if ((adv.feedbackCount || 0) !== actualCount || (adv.points || 0) !== actualPoints) {
+                        adv.feedbackCount = actualCount;
+                        adv.points = actualPoints;
+                        fDb.updateDoc(fDb.doc(db, 'advisors', adv.id), {
+                            feedbackCount: actualCount,
+                            points: actualPoints
+                        }).catch(e => console.warn('Point sync skipped:', e));
+                    }
+                }
             } else {
                 const ra = localStorage.getItem('af_demo_advisors');
                 const rf = localStorage.getItem('af_demo_feedbacks');
