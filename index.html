@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Protected Admin Panel — AdvisorFeedback</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['"Plus Jakarta Sans"', '"Hind Siliguri"', 'sans-serif'] },
+                    colors: { brand: { primary: '#168BC8', hover: '#1273A8' } }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif; background: #F4F7FB; color: #172B3A; }
+        .sidebar-link.active { background: #EAF6FF; color: #168BC8; font-weight: 700; }
+        .fade-in { animation: fadeIn 0.25s ease-out forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="min-h-screen antialiased">
+
+    <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Confirm Modal -->
+    <div id="confirm-modal" class="hidden fixed inset-0 z-[80] bg-slate-900/50 backdrop-blur-sm items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl">
+            <h3 id="confirm-title" class="text-base font-extrabold text-[#172B3A]">Confirm</h3>
+            <p id="confirm-message" class="text-xs text-[#718493] mt-2"></p>
+            <div class="flex justify-end gap-2 mt-5">
+                <button id="confirm-cancel-btn" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold">Cancel</button>
+                <button id="confirm-ok-btn" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         ADMIN LOGIN VIEW
+         ========================================================= -->
+    <div id="view-admin-login" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#0C4A6E]">
+        <div class="w-full max-w-sm bg-white rounded-3xl shadow-2xl p-7">
+            <div class="text-center mb-6">
+                <div class="w-12 h-12 rounded-2xl bg-[#EAF6FF] text-brand-primary flex items-center justify-center mx-auto mb-3">
+                    <i data-lucide="shield-check" class="w-6 h-6"></i>
+                </div>
+                <h1 class="text-xl font-extrabold text-[#172B3A]">Admin Login</h1>
+                <p class="text-xs text-[#718493] mt-1">Protected Management Portal</p>
+            </div>
+            <form id="admin-login-form" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold mb-1">Admin Email</label>
+                    <input type="email" id="login-email" required placeholder="mrfarabix@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primary/30">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold mb-1">Password</label>
+                    <input type="password" id="login-password" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-primary/30">
+                </div>
+                <p id="login-error" class="hidden text-xs font-semibold text-rose-600"></p>
+                <button type="submit" class="w-full py-3 rounded-xl bg-brand-primary text-white text-sm font-bold shadow-md hover:bg-brand-hover transition">Sign In</button>
+                <button type="button" onclick="fillDemoAdmin()" class="w-full py-2.5 rounded-xl bg-slate-100 text-[#172B3A] text-xs font-bold hover:bg-slate-200 transition">Auto-Fill Demo Admin</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         ADMIN APP SHELL
+         ========================================================= -->
+    <div id="view-admin-app" class="hidden min-h-screen flex">
+        <!-- Mobile Backdrop -->
+        <div id="sidebar-backdrop" onclick="toggleSidebar(false)" class="hidden fixed inset-0 z-30 bg-slate-900/40 lg:hidden"></div>
+
+        <!-- Sidebar -->
+        <aside id="admin-sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-64 bg-white border-r border-slate-200 flex flex-col -translate-x-full lg:translate-x-0 transition-transform duration-200">
+            <div class="h-16 px-5 border-b border-slate-100 flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-brand-primary text-white flex items-center justify-center"><i data-lucide="shield" class="w-5 h-5"></i></div>
+                <span id="sidebar-brand-name" class="font-extrabold text-sm">AdvisorFeedback</span>
+            </div>
+            <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
+                <button data-tab="dashboard" onclick="switchAdminTab('dashboard')" class="sidebar-link active w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-50"><i data-lucide="layout-dashboard" class="w-4 h-4"></i>Dashboard</button>
+                <button data-tab="advisors" onclick="switchAdminTab('advisors')" class="sidebar-link w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-50"><i data-lucide="users" class="w-4 h-4"></i>Advisors</button>
+                <button data-tab="feedbacks" onclick="switchAdminTab('feedbacks')" class="sidebar-link w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                    <span class="flex items-center gap-3"><i data-lucide="message-square" class="w-4 h-4"></i>Feedbacks</span>
+                    <span id="nav-pending-badge" class="hidden px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold">0</span>
+                </button>
+                <button data-tab="ranking" onclick="switchAdminTab('ranking')" class="sidebar-link w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-50"><i data-lucide="trophy" class="w-4 h-4"></i>Ranking Panel</button>
+                <button data-tab="reports" onclick="switchAdminTab('reports')" class="sidebar-link w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-50"><i data-lucide="bar-chart-3" class="w-4 h-4"></i>Reports</button>
+                <button data-tab="export" onclick="switchAdminTab('export')" class="sidebar-link w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-50"><i data-lucide="download" class="w-4 h-4"></i>Export Center</button>
+                <button data-tab="settings" onclick="switchAdminTab('settings')" class="sidebar-link w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-50"><i data-lucide="settings" class="w-4 h-4"></i>Settings</button>
+            </nav>
+            <div class="p-3 border-t border-slate-100">
+                <button onclick="logoutAdmin()" class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold hover:bg-rose-100 transition"><i data-lucide="log-out" class="w-4 h-4"></i>Logout</button>
+            </div>
+        </aside>
+
+        <!-- Main Area -->
+        <div class="flex-1 flex flex-col min-w-0">
+            <header class="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-20">
+                <div class="flex items-center gap-3">
+                    <button onclick="toggleSidebar(true)" class="lg:hidden p-2 rounded-lg hover:bg-slate-100"><i data-lucide="menu" class="w-5 h-5"></i></button>
+                    <h2 id="admin-page-title" class="text-base font-extrabold">Dashboard</h2>
+                </div>
+                <span class="w-9 h-9 rounded-full bg-[#EAF6FF] text-brand-primary text-xs font-extrabold flex items-center justify-center">AD</span>
+            </header>
+
+            <main class="flex-1 p-4 sm:p-6 space-y-6 overflow-x-hidden">
+                <!-- TAB: DASHBOARD -->
+                <section id="tab-dashboard" class="space-y-6">
+                    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+                        <div class="bg-white p-4 rounded-2xl border border-slate-200"><p class="text-[11px] text-[#718493]">Total Advisors</p><p id="stat-total-advisors" class="text-2xl font-extrabold mt-1">0</p></div>
+                        <div class="bg-white p-4 rounded-2xl border border-slate-200"><p class="text-[11px] text-[#718493]">Total Feedbacks</p><p id="stat-total-feedbacks" class="text-2xl font-extrabold mt-1">0</p></div>
+                        <div class="bg-white p-4 rounded-2xl border border-slate-200"><p class="text-[11px] text-[#718493]">Today</p><p id="stat-today-feedbacks" class="text-2xl font-extrabold mt-1 text-brand-primary">0</p></div>
+                        <div class="bg-white p-4 rounded-2xl border border-slate-200"><p class="text-[11px] text-[#718493]">Pending</p><p id="stat-pending-feedbacks" class="text-2xl font-extrabold mt-1 text-amber-600">0</p></div>
+                        <div class="bg-white p-4 rounded-2xl border border-slate-200"><p class="text-[11px] text-[#718493]">Reviewed</p><p id="stat-reviewed-feedbacks" class="text-2xl font-extrabold mt-1 text-blue-600">0</p></div>
+                        <div class="bg-white p-4 rounded-2xl border border-slate-200"><p class="text-[11px] text-[#718493]">Resolved</p><p id="stat-resolved-feedbacks" class="text-2xl font-extrabold mt-1 text-emerald-600">0</p></div>
+                    </div>
+                    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+                        <div class="xl:col-span-2 bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                            <div class="px-5 py-4 border-b border-slate-100 font-bold text-sm">Recent Feedbacks</div>
+                            <div class="overflow-x-auto"><table class="w-full text-left"><tbody id="dashboard-recent-table" class="divide-y divide-slate-100"></tbody></table></div>
+                        </div>
+                        <div class="bg-white rounded-2xl border border-slate-200 p-5">
+                            <h3 class="font-bold text-sm mb-3">Top Advisors</h3>
+                            <div id="dashboard-advisor-list" class="space-y-2.5"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- TAB: ADVISORS -->
+                <section id="tab-advisors" class="hidden space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <input id="advisor-search-input" oninput="renderAdvisorsTable()" placeholder="Search by ID or Name..." class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs w-full sm:w-64">
+                        <div class="flex items-center gap-2">
+                            <label class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-bold cursor-pointer hover:bg-slate-50">
+                                Import CSV<input type="file" accept=".csv" class="hidden" onchange="handleAdvisorCSVImport(event)">
+                            </label>
+                            <button onclick="openAdvisorModal()" class="px-4 py-2.5 rounded-xl bg-brand-primary text-white text-xs font-bold hover:bg-brand-hover">+ Add Advisor</button>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead class="bg-slate-50 text-[11px] text-[#718493] uppercase">
+                                <tr><th class="px-5 py-3">Advisor</th><th class="px-5 py-3">ID</th><th class="px-5 py-3">Points</th><th class="px-5 py-3">Status</th><th class="px-5 py-3 text-right">Actions</th></tr>
+                            </thead>
+                            <tbody id="advisors-table-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- TAB: FEEDBACKS -->
+                <section id="tab-feedbacks" class="hidden space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-white p-4 rounded-2xl border border-slate-200">
+                        <input id="fb-filter-search" oninput="renderFeedbacksTable()" placeholder="Search feedback..." class="px-3 py-2 rounded-xl border border-slate-200 text-xs">
+                        <select id="fb-filter-advisor" onchange="renderFeedbacksTable()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs"></select>
+                        <select id="fb-filter-status" onchange="renderFeedbacksTable()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs">
+                            <option value="">All Status</option><option>Pending</option><option>Reviewed</option><option>Resolved</option>
+                        </select>
+                        <input type="date" id="fb-filter-date" onchange="renderFeedbacksTable()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs">
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead class="bg-slate-50 text-[11px] text-[#718493] uppercase">
+                                <tr><th class="px-5 py-3">ID</th><th class="px-5 py-3">Advisor</th><th class="px-5 py-3">Date</th><th class="px-5 py-3">Details</th><th class="px-5 py-3">Status</th><th class="px-5 py-3 text-right">Actions</th></tr>
+                            </thead>
+                            <tbody id="feedbacks-table-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- TAB: RANKING PANEL -->
+                <section id="tab-ranking" class="hidden space-y-4">
+                    <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                            <div><h3 class="font-extrabold text-sm">Advisor Ranking Panel</h3><p class="text-[11px] text-[#718493]">প্রতি ১ ফিডব্যাকে ১০ পয়েন্ট</p></div>
+                            <span id="ranking-total-advisors" class="text-xs font-bold bg-[#EAF6FF] text-brand-primary px-3 py-1 rounded-full">0 Advisors</span>
+                        </div>
+                        <div id="ranking-list-container" class="divide-y divide-slate-100"></div>
+                    </div>
+                </section>
+
+                <!-- TAB: REPORTS -->
+                <section id="tab-reports" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200 h-72"><h3 class="text-xs font-bold mb-2">Status Breakdown</h3><div class="h-56"><canvas id="chart-status"></canvas></div></div>
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200 h-72"><h3 class="text-xs font-bold mb-2">By Advisor</h3><div class="h-56"><canvas id="chart-advisor"></canvas></div></div>
+                    <div class="lg:col-span-2 bg-white p-5 rounded-2xl border border-slate-200 h-72"><h3 class="text-xs font-bold mb-2">Daily Trend</h3><div class="h-56"><canvas id="chart-trend"></canvas></div></div>
+                </section>
+
+                <!-- TAB: EXPORT -->
+                <section id="tab-export" class="hidden space-y-4">
+                    <div class="bg-white p-6 rounded-2xl border border-slate-200 space-y-4 max-w-2xl">
+                        <h3 class="font-extrabold text-sm">Export Feedback Data</h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <input type="date" id="exp-from" class="px-3 py-2 rounded-xl border border-slate-200 text-xs">
+                            <input type="date" id="exp-to" class="px-3 py-2 rounded-xl border border-slate-200 text-xs">
+                            <select id="exp-advisor" class="px-3 py-2 rounded-xl border border-slate-200 text-xs"></select>
+                            <select id="exp-status" class="px-3 py-2 rounded-xl border border-slate-200 text-xs"><option value="">All Status</option><option>Pending</option><option>Reviewed</option><option>Resolved</option></select>
+                        </div>
+                        <div class="flex flex-wrap gap-3">
+                            <button onclick="exportData('xlsx')" class="px-5 py-3 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">Download Excel (.xlsx)</button>
+                            <button onclick="exportData('csv')" class="px-5 py-3 rounded-xl bg-brand-primary text-white text-xs font-bold hover:bg-brand-hover">Download CSV (.csv)</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- TAB: SETTINGS (BANNER / POSTER / URL) -->
+                <section id="tab-settings" class="hidden space-y-6 max-w-xl">
+                    <div class="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <h3 class="font-extrabold text-sm">Portal Banner / Live Poster</h3>
+                                <p class="text-[11px] text-[#718493] mt-1">আপলোড করা পোস্টার বা অ্যানিমেটেড GIF মূল অ্যাপের ফিডব্যাক ফর্মের উপরে সবসময় দেখা যাবে।</p>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-lg bg-[#EAF6FF] text-brand-primary text-[10px] font-bold shrink-0">2172 × 724 px (3:1)</span>
+                        </div>
+
+                        <div class="w-full aspect-[3/1] rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden">
+                            <img id="admin-banner-preview" src="" class="hidden w-full h-full object-cover">
+                            <div id="admin-banner-empty" class="text-center text-slate-400">
+                                <i data-lucide="image" class="w-6 h-6 mx-auto mb-1"></i>
+                                <p class="text-xs font-medium">কোনো ব্যানার আপলোড করা হয়নি</p>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap gap-2">
+                            <label class="px-4 py-2.5 rounded-xl bg-brand-primary text-white text-xs font-bold cursor-pointer hover:bg-brand-hover flex items-center gap-1.5">
+                                <i data-lucide="upload" class="w-3.5 h-3.5"></i>Upload Poster / GIF
+                                <input type="file" accept="image/*" class="hidden" onchange="handleBannerUpload(event)">
+                            </label>
+                            <button id="admin-banner-save-btn" onclick="saveUploadedBanner()" class="hidden px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">Save Poster</button>
+                            <button onclick="removePortalBanner()" class="px-4 py-2.5 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold hover:bg-rose-100">Remove Banner</button>
+                        </div>
+
+                        <div class="pt-3 border-t border-slate-100 space-y-2">
+                            <label class="block text-xs font-bold">অথবা সরাসরি Image / GIF লিংক (URL) দিন</label>
+                            <input type="url" id="admin-banner-url" placeholder="https://example.com/banner.gif" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs">
+                            <button onclick="saveBannerUrl()" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">Save URL</button>
+                        </div>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <!-- Advisor Modal -->
+    <div id="advisor-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="advisor-modal-title" class="font-extrabold text-base">Add Advisor</h3>
+                <button onclick="closeAdvisorModal()" class="p-1.5 rounded-lg hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form id="advisor-form" class="space-y-3.5">
+                <input type="hidden" id="adv-edit-mode" value="add">
+                <div><label class="block text-xs font-bold mb-1">Advisor Profile ID *</label><input id="adv-id-input" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div>
+                <div><label class="block text-xs font-bold mb-1">Advisor Name *</label><input id="adv-name-input" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"></div>
+                <div><label class="block text-xs font-bold mb-1">Account Status</label><select id="adv-status-input" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"><option>Active</option><option>Inactive</option></select></div>
+                <div class="flex items-center gap-3 pt-1">
+                    <img id="adv-photo-preview" src="" class="w-12 h-12 rounded-xl object-cover border">
+                    <input type="file" id="adv-photo-input" accept="image/*" onchange="previewAdvisorUpload(event)" class="text-xs">
+                </div>
+                <div class="flex justify-end gap-2 pt-3">
+                    <button type="button" onclick="closeAdvisorModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold">Cancel</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-brand-primary text-white text-xs font-bold">Save Advisor</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Feedback View Modal -->
+    <div id="feedback-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto space-y-3">
+            <div class="flex items-center justify-between">
+                <div><h3 id="fb-modal-id" class="font-mono font-extrabold text-brand-primary text-sm"></h3><p id="fb-modal-time" class="text-[11px] text-[#718493]"></p></div>
+                <button onclick="closeFeedbackModal()" class="p-1.5 rounded-lg hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl">
+                <div><span class="text-[#718493]">Advisor:</span> <strong id="fb-modal-advisor"></strong></div>
+                <div><span class="text-[#718493]">Date:</span> <strong id="fb-modal-date"></strong></div>
+            </div>
+            <div class="text-xs"><p class="font-bold mb-1">Details</p><p id="fb-modal-details" class="bg-slate-50 p-3 rounded-xl whitespace-pre-wrap"></p></div>
+            <div id="fb-modal-link-wrap" class="hidden text-xs"><p class="font-bold">Link:</p><a id="fb-modal-link" target="_blank" class="text-brand-primary underline break-all"></a></div>
+            <div id="fb-modal-notes-wrap" class="hidden text-xs"><p class="font-bold">Notes:</p><p id="fb-modal-notes" class="text-slate-600"></p></div>
+            <div class="grid grid-cols-1 gap-2 pt-2 border-t border-slate-100">
+                <select id="fb-modal-status" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold"><option>Pending</option><option>Reviewed</option><option>Resolved</option></select>
+                <textarea id="fb-modal-admin-notes" rows="2" placeholder="Admin notes..." class="px-3 py-2 rounded-xl border border-slate-200 text-xs"></textarea>
+                <button onclick="saveFeedbackChanges()" class="py-2.5 rounded-xl bg-brand-primary text-white text-xs font-bold">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* ==================================================================
+         * FIREBASE CONFIG (Paste your config here — same as index.html)
+         * Admin Email: mrfarabix@gmail.com
+         * কনফিগ না বসালে অটোমেটিক ডেমো মোডে ১০০% কাজ করবে!
+         * ================================================================== */
+        const FIREBASE_CONFIG = {
+            apiKey: "AIzaSyDn3g7rqbxhDAkpCgsuMT6e-wydRgC-naI",
+            authDomain: "feedback24-afd67.firebaseapp.com",
+            projectId: "feedback24-afd67",
+            storageBucket: "feedback24-afd67.firebasestorage.app",
+            messagingSenderId: "1075333407951",
+            appId: "1:1075333407951:web:133aba189b2ef6cd6ac3ba",
+            measurementId: "G-Q1C4RJN4Q6"
+        };
+
+        const ADMIN_EMAIL = "mrfarabix@gmail.com";
+        const IS_CONFIGURED = FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.startsWith("YOUR_");
+
+        let auth = null, db = null, storage = null;
+        let fAuth = null, fDb = null, fStore = null;
+
+        async function initFirebase() {
+            if (!IS_CONFIGURED) return false;
+            try {
+                const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js");
+                fAuth = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js");
+                fDb = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js");
+                fStore = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-storage.js");
+                const app = initializeApp(FIREBASE_CONFIG);
+                auth = fAuth.getAuth(app);
+                db = fDb.getFirestore(app);
+                storage = fStore.getStorage(app);
+                return true;
+            } catch (e) {
+                console.warn('Firebase fallback to demo mode:', e);
+                return false;
+            }
+        }
+
+        const DEFAULT_SETTINGS = { appName: 'AdvisorFeedback', bannerUrl: '' };
+        const DEMO_ADVISORS = [
+            { id: '1001', name: 'Sarah Jenkins', status: 'Active', points: 100, feedbackCount: 10, photoUrl: '' },
+            { id: '1002', name: 'David Rahman', status: 'Active', points: 80, feedbackCount: 8, photoUrl: '' },
+            { id: '1003', name: 'Emily Chen', status: 'Active', points: 70, feedbackCount: 7, photoUrl: '' },
+            { id: '1004', name: 'Rafiq Hasan', status: 'Active', points: 60, feedbackCount: 6, photoUrl: '' },
+            { id: '1005', name: 'Nusrat Jahan', status: 'Active', points: 50, feedbackCount: 5, photoUrl: '' }
+        ];
+
+        let cachedAdvisors = [], cachedFeedbacks = [], cachedSettings = { ...DEFAULT_SETTINGS };
+
+        function todayStr() { return new Date().toISOString().split('T')[0]; }
+        function placeholderAvatar(n) {
+            const i = (n || 'ID').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+            return `https://placehold.co/160x160/EAF6FF/168BC8?text=${encodeURIComponent(i)}`;
+        }
+        function showToast(msg, type = 'success') {
+            const c = { success: 'bg-emerald-600 text-white', error: 'bg-rose-600 text-white', info: 'bg-[#172B3A] text-white' };
+            const el = document.createElement('div');
+            el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-semibold fade-in ${c[type] || c.info}`;
+            el.textContent = msg;
+            document.getElementById('toast-container').appendChild(el);
+            setTimeout(() => el.remove(), 3500);
+        }
+        let confirmCb = null;
+        function openConfirm(t, m, cb) {
+            document.getElementById('confirm-title').textContent = t;
+            document.getElementById('confirm-message').textContent = m;
+            confirmCb = cb;
+            document.getElementById('confirm-modal').classList.remove('hidden');
+            document.getElementById('confirm-modal').classList.add('flex');
+        }
+        document.getElementById('confirm-cancel-btn').onclick = () => { document.getElementById('confirm-modal').classList.add('hidden'); confirmCb = null; };
+        document.getElementById('confirm-ok-btn').onclick = () => { if (confirmCb) confirmCb(); document.getElementById('confirm-modal').classList.add('hidden'); confirmCb = null; };
+
+        function fillDemoAdmin() {
+            document.getElementById('login-email').value = ADMIN_EMAIL;
+            document.getElementById('login-password').value = 'Admin123!';
+        }
+
+        document.getElementById('admin-login-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const err = document.getElementById('login-error');
+            err.classList.add('hidden');
+            const email = document.getElementById('login-email').value.trim();
+            const pass = document.getElementById('login-password').value;
+
+            if (auth && fAuth) {
+                if (email.toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
+                    err.textContent = `শুধুমাত্র ${ADMIN_EMAIL} দিয়ে লগইন করা যাবে।`;
+                    err.classList.remove('hidden'); return;
+                }
+                try {
+                    await fAuth.signInWithEmailAndPassword(auth, email, pass);
+                    showToast('Welcome Admin!');
+                } catch (ex) {
+                    err.textContent = ex.message;
+                    err.classList.remove('hidden');
+                }
+            } else {
+                showAdminApp();
+                showToast('Demo Mode এ লগইন হয়েছে! লাইভ করতে FIREBASE_CONFIG বসান।', 'info');
+            }
+        });
+
+        async function logoutAdmin() {
+            if (auth && fAuth) await fAuth.signOut(auth);
+            document.getElementById('view-admin-app').classList.add('hidden');
+            document.getElementById('view-admin-login').classList.remove('hidden');
+        }
+        function showAdminApp() {
+            document.getElementById('view-admin-login').classList.add('hidden');
+            document.getElementById('view-admin-app').classList.remove('hidden');
+            refreshAllAdminData();
+        }
+        function toggleSidebar(open) {
+            document.getElementById('admin-sidebar').classList.toggle('-translate-x-full', !open);
+            document.getElementById('sidebar-backdrop').classList.toggle('hidden', !open);
+        }
+        function switchAdminTab(tab) {
+            document.querySelectorAll('.sidebar-link').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+            ['dashboard', 'advisors', 'feedbacks', 'ranking', 'reports', 'export', 'settings'].forEach(t => document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab));
+            document.getElementById('admin-page-title').textContent = tab.charAt(0).toUpperCase() + tab.slice(1);
+            toggleSidebar(false);
+            if (tab === 'ranking') renderRankingPanel();
+            if (tab === 'reports') renderCharts();
+            if (tab === 'settings') loadSettingsForm();
+        }
+
+        function saveLocal() {
+            localStorage.setItem('af_demo_advisors', JSON.stringify(cachedAdvisors));
+            localStorage.setItem('af_demo_feedbacks', JSON.stringify(cachedFeedbacks));
+            localStorage.setItem('af_demo_settings', JSON.stringify(cachedSettings));
+        }
+        async function fetchAllData() {
+            if (db && fDb) {
+                const [a, f, s] = await Promise.all([
+                    fDb.getDocs(fDb.collection(db, 'advisors')),
+                    fDb.getDocs(fDb.collection(db, 'feedbacks')),
+                    fDb.getDoc(fDb.doc(db, 'settings', 'branding'))
+                ]);
+                cachedAdvisors = a.docs.map(d => ({ id: d.id, ...d.data() }));
+                cachedFeedbacks = f.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0));
+                if (s.exists()) cachedSettings = { ...DEFAULT_SETTINGS, ...s.data() };
+            } else {
+                const ra = localStorage.getItem('af_demo_advisors');
+                const rf = localStorage.getItem('af_demo_feedbacks');
+                const rs = localStorage.getItem('af_demo_settings');
+                cachedAdvisors = ra ? JSON.parse(ra) : [...DEMO_ADVISORS];
+                cachedFeedbacks = rf ? JSON.parse(rf) : [];
+                cachedSettings = rs ? { ...DEFAULT_SETTINGS, ...JSON.parse(rs) } : { ...DEFAULT_SETTINGS };
+            }
+        }
+        async function refreshAllAdminData() {
+            await fetchAllData();
+            const opts = `<option value="">All Advisors</option>` + cachedAdvisors.map(a => `<option value="${a.id}">${a.name} (${a.id})</option>`).join('');
+            document.getElementById('fb-filter-advisor').innerHTML = opts;
+            document.getElementById('exp-advisor').innerHTML = opts;
+            renderDashboard();
+            renderAdvisorsTable();
+            renderFeedbacksTable();
+            renderRankingPanel();
+            if (window.lucide) lucide.createIcons();
+        }
+        function statusBadge(s) {
+            const m = { Pending: 'bg-amber-50 text-amber-700', Reviewed: 'bg-blue-50 text-blue-700', Resolved: 'bg-emerald-50 text-emerald-700' };
+            return `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${m[s] || 'bg-slate-100'}">${s}</span>`;
+        }
+        function renderDashboard() {
+            const today = todayStr();
+            const pending = cachedFeedbacks.filter(f => f.status === 'Pending').length;
+            document.getElementById('stat-total-advisors').textContent = cachedAdvisors.length;
+            document.getElementById('stat-total-feedbacks').textContent = cachedFeedbacks.length;
+            document.getElementById('stat-today-feedbacks').textContent = cachedFeedbacks.filter(f => f.date === today).length;
+            document.getElementById('stat-pending-feedbacks').textContent = pending;
+            document.getElementById('stat-reviewed-feedbacks').textContent = cachedFeedbacks.filter(f => f.status === 'Reviewed').length;
+            document.getElementById('stat-resolved-feedbacks').textContent = cachedFeedbacks.filter(f => f.status === 'Resolved').length;
+            const badge = document.getElementById('nav-pending-badge');
+            badge.textContent = pending; badge.classList.toggle('hidden', pending === 0);
+            document.getElementById('dashboard-recent-table').innerHTML = cachedFeedbacks.slice(0, 6).map(f => `
+                <tr class="hover:bg-slate-50 cursor-pointer" onclick="openFeedbackModal('${f.id}')">
+                    <td class="px-5 py-3 font-mono text-xs font-bold text-brand-primary">${f.id}</td>
+                    <td class="px-5 py-3 text-xs">${f.advisorName}</td>
+                    <td class="px-5 py-3 text-xs text-[#718493]">${f.date}</td>
+                    <td class="px-5 py-3">${statusBadge(f.status)}</td>
+                </tr>`).join('') || `<tr><td colspan="4" class="p-6 text-center text-xs text-[#718493]">No feedbacks yet</td></tr>`;
+            const top = [...cachedAdvisors].sort((a, b) => (b.points || 0) - (a.points || 0)).slice(0, 5);
+            document.getElementById('dashboard-advisor-list').innerHTML = top.map((a, i) => `
+                <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50">
+                    <span class="text-xs font-bold">#${i + 1} ${a.name}</span>
+                    <span class="text-xs font-bold text-brand-primary">${a.points || 0} pts</span>
+                </div>`).join('');
+        }
+        function renderAdvisorsTable() {
+            const q = document.getElementById('advisor-search-input').value.trim().toLowerCase();
+            const list = cachedAdvisors.filter(a => (a.id || '').toLowerCase().includes(q) || (a.name || '').toLowerCase().includes(q));
+            document.getElementById('advisors-table-body').innerHTML = list.map(a => `
+                <tr>
+                    <td class="px-5 py-3 flex items-center gap-3"><img src="${a.photoUrl || placeholderAvatar(a.name)}" class="w-9 h-9 rounded-full object-cover border"><span class="text-xs font-bold">${a.name}</span></td>
+                    <td class="px-5 py-3 font-mono text-xs">${a.id}</td>
+                    <td class="px-5 py-3 text-xs font-bold">${a.points || 0} pts</td>
+                    <td class="px-5 py-3"><button onclick="toggleAdvisorStatus('${a.id}')" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${a.status === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">${a.status}</button></td>
+                    <td class="px-5 py-3 text-right space-x-2">
+                        <button onclick="openAdvisorModal('${a.id}')" class="text-xs font-bold text-brand-primary">Edit</button>
+                        <button onclick="deleteAdvisor('${a.id}')" class="text-xs font-bold text-rose-600">Delete</button>
+                    </td>
+                </tr>`).join('');
+        }
+        let pendingPhotoFile = null;
+        function openAdvisorModal(id = null) {
+            pendingPhotoFile = null;
+            document.getElementById('adv-photo-input').value = '';
+            if (id) {
+                const a = cachedAdvisors.find(x => x.id === id);
+                document.getElementById('advisor-modal-title').textContent = 'Edit Advisor';
+                document.getElementById('adv-edit-mode').value = 'edit';
+                document.getElementById('adv-id-input').value = a.id; document.getElementById('adv-id-input').readOnly = true;
+                document.getElementById('adv-name-input').value = a.name;
+                document.getElementById('adv-status-input').value = a.status;
+                document.getElementById('adv-photo-preview').src = a.photoUrl || placeholderAvatar(a.name);
+            } else {
+                document.getElementById('advisor-modal-title').textContent = 'Add Advisor';
+                document.getElementById('adv-edit-mode').value = 'add';
+                document.getElementById('adv-id-input').value = ''; document.getElementById('adv-id-input').readOnly = false;
+                document.getElementById('adv-name-input').value = '';
+                document.getElementById('adv-status-input').value = 'Active';
+                document.getElementById('adv-photo-preview').src = placeholderAvatar('New');
+            }
+            document.getElementById('advisor-modal').classList.remove('hidden');
+            document.getElementById('advisor-modal').classList.add('flex');
+        }
+        function closeAdvisorModal() { document.getElementById('advisor-modal').classList.add('hidden'); }
+        function previewAdvisorUpload(e) {
+            const f = e.target.files[0]; if (!f) return;
+            pendingPhotoFile = f;
+            document.getElementById('adv-photo-preview').src = URL.createObjectURL(f);
+        }
+        document.getElementById('advisor-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = document.getElementById('adv-id-input').value.trim();
+            const name = document.getElementById('adv-name-input').value.trim();
+            const status = document.getElementById('adv-status-input').value;
+            let photoUrl = (cachedAdvisors.find(a => a.id === id) || {}).photoUrl || '';
+            if (db && fDb) {
+                if (pendingPhotoFile && storage && fStore) {
+                    const r = fStore.ref(storage, `advisor_photos/${id}`);
+                    await fStore.uploadBytes(r, pendingPhotoFile);
+                    photoUrl = await fStore.getDownloadURL(r);
+                }
+                const cnt = cachedFeedbacks.filter(f => f.advisorId === id).length;
+                await fDb.setDoc(fDb.doc(db, 'advisors', id), { id, name, status, photoUrl, feedbackCount: cnt, points: cnt * 10 }, { merge: true });
+            } else {
+                if (pendingPhotoFile) photoUrl = document.getElementById('adv-photo-preview').src;
+                const idx = cachedAdvisors.findIndex(a => a.id === id);
+                const rec = { id, name, status, photoUrl, feedbackCount: idx >= 0 ? cachedAdvisors[idx].feedbackCount || 0 : 0, points: idx >= 0 ? cachedAdvisors[idx].points || 0 : 0 };
+                if (idx >= 0) cachedAdvisors[idx] = rec; else cachedAdvisors.push(rec);
+                saveLocal();
+            }
+            closeAdvisorModal();
+            await refreshAllAdminData();
+            showToast('Advisor saved!');
+        });
+        async function toggleAdvisorStatus(id) {
+            const a = cachedAdvisors.find(x => x.id === id); if (!a) return;
+            const next = a.status === 'Active' ? 'Inactive' : 'Active';
+            if (db && fDb) await fDb.updateDoc(fDb.doc(db, 'advisors', id), { status: next });
+            else { a.status = next; saveLocal(); }
+            await refreshAllAdminData();
+        }
+        function deleteAdvisor(id) {
+            openConfirm('Delete Advisor', `Delete advisor ID ${id}?`, async () => {
+                if (db && fDb) await fDb.deleteDoc(fDb.doc(db, 'advisors', id));
+                else { cachedAdvisors = cachedAdvisors.filter(a => a.id !== id); saveLocal(); }
+                await refreshAllAdminData();
+                showToast('Advisor deleted', 'info');
+            });
+        }
+        function handleAdvisorCSVImport(e) {
+            const f = e.target.files[0]; if (!f) return;
+            const r = new FileReader();
+            r.onload = async () => {
+                const lines = r.result.split(/\r?\n/).filter(Boolean);
+                for (let i = 0; i < lines.length; i++) {
+                    if (i === 0 && lines[i].toLowerCase().includes('id')) continue;
+                    const [id, name, st] = lines[i].split(',').map(s => (s || '').trim());
+                    if (id && name) cachedAdvisors.push({ id, name, status: st === 'Inactive' ? 'Inactive' : 'Active', photoUrl: '', feedbackCount: 0, points: 0 });
+                }
+                if (!db) saveLocal();
+                await refreshAllAdminData();
+                showToast('CSV imported!');
+            };
+            r.readAsText(f); e.target.value = '';
+        }
+        function renderFeedbacksTable() {
+            const q = document.getElementById('fb-filter-search').value.trim().toLowerCase();
+            const adv = document.getElementById('fb-filter-advisor').value;
+            const st = document.getElementById('fb-filter-status').value;
+            const dt = document.getElementById('fb-filter-date').value;
+            const list = cachedFeedbacks.filter(f =>
+                (!q || (f.id || '').toLowerCase().includes(q) || (f.details || '').toLowerCase().includes(q)) &&
+                (!adv || f.advisorId === adv) && (!st || f.status === st) && (!dt || f.date === dt)
+            );
+            document.getElementById('feedbacks-table-body').innerHTML = list.map(f => `
+                <tr>
+                    <td class="px-5 py-3 font-mono text-xs font-bold text-brand-primary">${f.id}</td>
+                    <td class="px-5 py-3 text-xs">${f.advisorName}</td>
+                    <td class="px-5 py-3 text-xs text-[#718493]">${f.date}</td>
+                    <td class="px-5 py-3 text-xs max-w-[180px] truncate">${f.details}</td>
+                    <td class="px-5 py-3">${statusBadge(f.status)}</td>
+                    <td class="px-5 py-3 text-right space-x-2">
+                        <button onclick="openFeedbackModal('${f.id}')" class="text-xs font-bold text-brand-primary">View</button>
+                        <button onclick="deleteFeedback('${f.id}')" class="text-xs font-bold text-rose-600">Delete</button>
+                    </td>
+                </tr>`).join('') || `<tr><td colspan="6" class="p-6 text-center text-xs text-[#718493]">No feedbacks found</td></tr>`;
+        }
+        let activeFbId = null;
+        function openFeedbackModal(id) {
+            const f = cachedFeedbacks.find(x => x.id === id); if (!f) return;
+            activeFbId = id;
+            document.getElementById('fb-modal-id').textContent = f.id;
+            document.getElementById('fb-modal-time').textContent = f.submittedAt || '';
+            document.getElementById('fb-modal-advisor').textContent = `${f.advisorName} (${f.advisorId})`;
+            document.getElementById('fb-modal-date').textContent = f.date;
+            document.getElementById('fb-modal-details').textContent = f.details;
+            document.getElementById('fb-modal-status').value = f.status;
+            document.getElementById('fb-modal-admin-notes').value = f.adminNotes || '';
+            document.getElementById('feedback-modal').classList.remove('hidden');
+            document.getElementById('feedback-modal').classList.add('flex');
+        }
+        function closeFeedbackModal() { document.getElementById('feedback-modal').classList.add('hidden'); }
+        async function saveFeedbackChanges() {
+            const status = document.getElementById('fb-modal-status').value;
+            const adminNotes = document.getElementById('fb-modal-admin-notes').value.trim();
+            if (db && fDb) await fDb.updateDoc(fDb.doc(db, 'feedbacks', activeFbId), { status, adminNotes });
+            else { cachedFeedbacks = cachedFeedbacks.map(f => f.id === activeFbId ? { ...f, status, adminNotes } : f); saveLocal(); }
+            closeFeedbackModal();
+            await refreshAllAdminData();
+            showToast('Feedback updated!');
+        }
+        function deleteFeedback(id) {
+            openConfirm('Delete Feedback', `Delete feedback ${id}?`, async () => {
+                if (db && fDb) await fDb.deleteDoc(fDb.doc(db, 'feedbacks', id));
+                else { cachedFeedbacks = cachedFeedbacks.filter(f => f.id !== id); saveLocal(); }
+                await refreshAllAdminData();
+                showToast('Feedback deleted', 'info');
+            });
+        }
+        function renderRankingPanel() {
+            document.getElementById('ranking-total-advisors').textContent = `${cachedAdvisors.length} Advisors`;
+            const ranked = [...cachedAdvisors].sort((a, b) => (b.points || 0) - (a.points || 0));
+            document.getElementById('ranking-list-container').innerHTML = ranked.map((a, i) => `
+                <div class="flex items-center justify-between px-5 py-3.5">
+                    <div class="flex items-center gap-3">
+                        <span class="w-8 h-8 rounded-full bg-[#EAF6FF] text-brand-primary font-extrabold text-xs flex items-center justify-center">#${i + 1}</span>
+                        <img src="${a.photoUrl || placeholderAvatar(a.name)}" class="w-10 h-10 rounded-full object-cover border">
+                        <div><p class="text-sm font-bold">${a.name}</p><p class="text-[11px] font-mono text-[#718493]">ID: ${a.id}</p></div>
+                    </div>
+                    <span class="px-3 py-1 rounded-full bg-brand-primary text-white text-xs font-bold">${a.points || 0} pts</span>
+                </div>`).join('');
+        }
+        let charts = {};
+        function renderCharts() {
+            Object.values(charts).forEach(c => c.destroy());
+            const sc = ['Pending', 'Reviewed', 'Resolved'].map(s => cachedFeedbacks.filter(f => f.status === s).length);
+            charts.s = new Chart(document.getElementById('chart-status'), { type: 'doughnut', data: { labels: ['Pending', 'Reviewed', 'Resolved'], datasets: [{ data: sc, backgroundColor: ['#F59E0B', '#3B82F6', '#10B981'] }] }, options: { responsive: true, maintainAspectRatio: false } });
+            const am = {}; cachedFeedbacks.forEach(f => am[f.advisorName] = (am[f.advisorName] || 0) + 1);
+            charts.a = new Chart(document.getElementById('chart-advisor'), { type: 'bar', data: { labels: Object.keys(am), datasets: [{ label: 'Feedbacks', data: Object.values(am), backgroundColor: '#168BC8' }] }, options: { responsive: true, maintainAspectRatio: false } });
+            const dm = {}; cachedFeedbacks.forEach(f => dm[f.date] = (dm[f.date] || 0) + 1);
+            const sd = Object.keys(dm).sort();
+            charts.t = new Chart(document.getElementById('chart-trend'), { type: 'line', data: { labels: sd, datasets: [{ label: 'Trend', data: sd.map(d => dm[d]), borderColor: '#168BC8', fill: true }] }, options: { responsive: true, maintainAspectRatio: false } });
+        }
+        function exportData(format) {
+            if (!cachedFeedbacks.length) return showToast('No data to export', 'error');
+            const ws = XLSX.utils.json_to_sheet(cachedFeedbacks);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Feedbacks');
+            XLSX.writeFile(wb, `advisor-feedbacks.${format}`);
+            showToast(`Exported .${format}`);
+        }
+        let pendingBannerFile = null;
+        function loadSettingsForm() {
+            const img = document.getElementById('admin-banner-preview');
+            const empty = document.getElementById('admin-banner-empty');
+            document.getElementById('admin-banner-url').value = cachedSettings.bannerUrl || '';
+            document.getElementById('admin-banner-save-btn').classList.add('hidden');
+            if (cachedSettings.bannerUrl) { img.src = cachedSettings.bannerUrl; img.classList.remove('hidden'); empty.classList.add('hidden'); }
+            else { img.src = ''; img.classList.add('hidden'); empty.classList.remove('hidden'); }
+        }
+        function handleBannerUpload(e) {
+            const f = e.target.files[0]; if (!f) return;
+            pendingBannerFile = f;
+            document.getElementById('admin-banner-preview').src = URL.createObjectURL(f);
+            document.getElementById('admin-banner-preview').classList.remove('hidden');
+            document.getElementById('admin-banner-empty').classList.add('hidden');
+            document.getElementById('admin-banner-save-btn').classList.remove('hidden');
+            showToast('প্রিভিউ প্রস্তুত! Save Poster এ ক্লিক করুন।', 'info');
+        }
+        async function saveUploadedBanner() {
+            if (!pendingBannerFile) return;
+            let url = document.getElementById('admin-banner-preview').src;
+            if (storage && fStore && db && fDb) {
+                const r = fStore.ref(storage, 'portal_banner/live_poster');
+                await fStore.uploadBytes(r, pendingBannerFile);
+                url = await fStore.getDownloadURL(r);
+                await fDb.setDoc(fDb.doc(db, 'settings', 'branding'), { bannerUrl: url }, { merge: true });
+            }
+            cachedSettings.bannerUrl = url;
+            if (!db) saveLocal();
+            pendingBannerFile = null;
+            loadSettingsForm();
+            showToast('Banner saved!');
+        }
+        async function saveBannerUrl() {
+            const url = document.getElementById('admin-banner-url').value.trim();
+            if (!url) return showToast('সঠিক URL দিন।', 'error');
+            if (db && fDb) await fDb.setDoc(fDb.doc(db, 'settings', 'branding'), { bannerUrl: url }, { merge: true });
+            cachedSettings.bannerUrl = url;
+            if (!db) saveLocal();
+            loadSettingsForm();
+            showToast('Banner URL saved!');
+        }
+        function removePortalBanner() {
+            openConfirm('Remove Banner', 'Remove portal banner?', async () => {
+                if (db && fDb) await fDb.setDoc(fDb.doc(db, 'settings', 'branding'), { bannerUrl: '' }, { merge: true });
+                cachedSettings.bannerUrl = '';
+                if (!db) saveLocal();
+                loadSettingsForm();
+                showToast('Banner removed', 'info');
+            });
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            if (window.lucide) lucide.createIcons();
+            const ready = await initFirebase();
+            if (ready && auth && fAuth) {
+                fAuth.onAuthStateChanged(auth, (u) => {
+                    if (u && u.email && u.email.toLowerCase() === ADMIN_EMAIL.toLowerCase()) showAdminApp();
+                });
+            }
+        });
+    </script>
+</body>
+</html>
