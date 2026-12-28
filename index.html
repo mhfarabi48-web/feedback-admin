@@ -178,7 +178,7 @@
                 <section id="tab-ranking" class="hidden space-y-4">
                     <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
                         <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                            <div><h3 class="font-extrabold text-sm">Advisor Ranking Panel</h3><p class="text-[11px] text-[#718493]">প্রতি ১ ফিডব্যাকে ১০ পয়েন্ট</p></div>
+                            <div><h3 class="font-extrabold text-sm">Advisor Ranking Panel</h3><p class="text-[11px] text-[#718493]">প্রতি ১ ফিডব্যাকে ১০ পয়েন্ট</p></div>
                             <span id="ranking-total-advisors" class="text-xs font-bold bg-[#EAF6FF] text-brand-primary px-3 py-1 rounded-full">0 Advisors</span>
                         </div>
                         <div id="ranking-list-container" class="divide-y divide-slate-100"></div>
@@ -215,7 +215,7 @@
                         <div class="flex items-start justify-between gap-2">
                             <div>
                                 <h3 class="font-extrabold text-sm">Portal Banner / Live Poster</h3>
-                                <p class="text-[11px] text-[#718493] mt-1">আপলোড করা পোস্টার বা অ্যানিমেটেড GIF মূল অ্যাপের ফিডব্যাক ফর্মের উপরে সবসময় দেখা যাবে।</p>
+                                <p class="text-[11px] text-[#718493] mt-1">আপলোড করা পোস্টার বা অ্যানিমেটেড GIF মূল অ্যাপের ফিডব্যাক ফর্মের উপরে সবসময় দেখা যাবে।</p>
                             </div>
                             <span class="px-2.5 py-1 rounded-lg bg-[#EAF6FF] text-brand-primary text-[10px] font-bold shrink-0">2172 × 724 px (3:1)</span>
                         </div>
@@ -224,7 +224,7 @@
                             <img id="admin-banner-preview" src="" class="hidden w-full h-full object-cover">
                             <div id="admin-banner-empty" class="text-center text-slate-400">
                                 <i data-lucide="image" class="w-6 h-6 mx-auto mb-1"></i>
-                                <p class="text-xs font-medium">কোনো ব্যানার আপলোড করা হয়নি</p>
+                                <p class="text-xs font-medium">কোনো ব্যানার আপলোড করা হয়নি</p>
                             </div>
                         </div>
 
@@ -296,10 +296,10 @@
 
     <script>
         /* ==================================================================
-         * FIREBASE CONFIG (Paste your config here — same as index.html)
-         * Admin Email: mrfarabix@gmail.com
-         * কনফিগ না বসালে অটোমেটিক ডেমো মোডে ১০০% কাজ করবে!
-         * ================================================================== */
+- FIREBASE CONFIG (Paste your config here — same as index.ht
+- Admin Email: mrfarabix@gmail.com
+- কনফিগ না বসালে অটোমেটিক ডেমো মোডে ১০০% কাজ করবে!
+- ================================================================== */
         const FIREBASE_CONFIG = {
             apiKey: "AIzaSyDn3g7rqbxhDAkpCgsuMT6e-wydRgC-naI",
             authDomain: "feedback24-afd67.firebaseapp.com",
@@ -312,6 +312,30 @@
 
         const ADMIN_EMAIL = "mrfarabix@gmail.com";
         const IS_CONFIGURED = FIREBASE_CONFIG.apiKey && !FIREBASE_CONFIG.apiKey.startsWith("YOUR_");
+
+        /* ==================================================================
+         * CLOUDINARY CONFIG (এখানে আপনার Cloud Name ও Upload Preset বসান)
+         * ================================================================== */
+        const CLOUDINARY_CLOUD_NAME = "YOUR_CLOUD_NAME";       // যেমন: dxy12abc3
+        const CLOUDINARY_UPLOAD_PRESET = "YOUR_UPLOAD_PRESET"; // যেমন: advisor_unsigned
+
+        async function uploadToCloudinary(file, folder = "advisor_feedback") {
+            if (!CLOUDINARY_CLOUD_NAME || CLOUDINARY_CLOUD_NAME.startsWith("YOUR_")) {
+                throw new Error("প্রথমে কোডে CLOUDINARY_CLOUD_NAME এবং CLOUDINARY_UPLOAD_PRESET বসান।");
+            }
+            const formData = new FormData();
+            formData.append("file", file);
+            formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+            if (folder) formData.append("folder", folder);
+
+            const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`, {
+                method: "POST",
+                body: formData
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error?.message || "Cloudinary upload failed");
+            return data.secure_url;
+        }
 
         let auth = null, db = null, storage = null;
         let fAuth = null, fDb = null, fStore = null;
@@ -383,7 +407,7 @@
 
             if (auth && fAuth) {
                 if (email.toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
-                    err.textContent = `শুধুমাত্র ${ADMIN_EMAIL} দিয়ে লগইন করা যাবে।`;
+                    err.textContent = `শুধুমাত্র ${ADMIN_EMAIL} দিয়ে লগইন করা যাবে।`;
                     err.classList.remove('hidden'); return;
                 }
                 try {
@@ -395,7 +419,7 @@
                 }
             } else {
                 showAdminApp();
-                showToast('Demo Mode এ লগইন হয়েছে! লাইভ করতে FIREBASE_CONFIG বসান।', 'info');
+                showToast('Demo Mode এ লগইন হয়েছে! লাইভ করতে FIREBASE_CONFIG বসান।', 'info');
             }
         });
 
@@ -408,6 +432,7 @@
             document.getElementById('view-admin-login').classList.add('hidden');
             document.getElementById('view-admin-app').classList.remove('hidden');
             refreshAllAdminData();
+            startAdminLiveListeners();
         }
         function toggleSidebar(open) {
             document.getElementById('admin-sidebar').classList.toggle('-translate-x-full', !open);
@@ -459,6 +484,29 @@
                 cachedAdvisors = ra ? JSON.parse(ra) : [...DEMO_ADVISORS];
                 cachedFeedbacks = rf ? JSON.parse(rf) : [];
                 cachedSettings = rs ? { ...DEFAULT_SETTINGS, ...JSON.parse(rs) } : { ...DEFAULT_SETTINGS };
+            }
+        }
+
+        let adminUnsubAdvisors = null;
+        let adminUnsubFeedbacks = null;
+
+        function startAdminLiveListeners() {
+            if (!db || !fDb || !fDb.onSnapshot) return;
+            try {
+                if (adminUnsubAdvisors) adminUnsubAdvisors();
+                adminUnsubAdvisors = fDb.onSnapshot(
+                    fDb.collection(db, 'advisors'),
+                    () => refreshAllAdminData(),
+                    (e) => console.warn('Admin advisors listener error:', e)
+                );
+                if (adminUnsubFeedbacks) adminUnsubFeedbacks();
+                adminUnsubFeedbacks = fDb.onSnapshot(
+                    fDb.collection(db, 'feedbacks'),
+                    () => refreshAllAdminData(),
+                    (e) => console.warn('Admin feedbacks listener error:', e)
+                );
+            } catch (e) {
+                console.warn('Admin live listener setup failed:', e);
             }
         }
         async function refreshAllAdminData() {
@@ -551,16 +599,18 @@
             const name = document.getElementById('adv-name-input').value.trim();
             const status = document.getElementById('adv-status-input').value;
             let photoUrl = (cachedAdvisors.find(a => a.id === id) || {}).photoUrl || '';
-            if (db && fDb) {
-                if (pendingPhotoFile && storage && fStore) {
-                    const r = fStore.ref(storage, `advisor_photos/${id}`);
-                    await fStore.uploadBytes(r, pendingPhotoFile);
-                    photoUrl = await fStore.getDownloadURL(r);
+            if (pendingPhotoFile) {
+                try {
+                    showToast('ছবি আপলোড হচ্ছে...', 'info');
+                    photoUrl = await uploadToCloudinary(pendingPhotoFile, 'advisor_photos');
+                } catch (err) {
+                    return showToast(err.message, 'error');
                 }
+            }
+            if (db && fDb) {
                 const cnt = cachedFeedbacks.filter(f => f.advisorId === id).length;
                 await fDb.setDoc(fDb.doc(db, 'advisors', id), { id, name, status, photoUrl, feedbackCount: cnt, points: cnt * 10 }, { merge: true });
             } else {
-                if (pendingPhotoFile) photoUrl = document.getElementById('adv-photo-preview').src;
                 const idx = cachedAdvisors.findIndex(a => a.id === id);
                 const rec = { id, name, status, photoUrl, feedbackCount: idx >= 0 ? cachedAdvisors[idx].feedbackCount || 0 : 0, points: idx >= 0 ? cachedAdvisors[idx].points || 0 : 0 };
                 if (idx >= 0) cachedAdvisors[idx] = rec; else cachedAdvisors.push(rec);
@@ -656,8 +706,10 @@
             });
         }
         function renderRankingPanel() {
-            document.getElementById('ranking-total-advisors').textContent = `${cachedAdvisors.length} Advisors`;
-            const ranked = [...cachedAdvisors].sort((a, b) => (b.points || 0) - (a.points || 0));
+            const ranked = [...cachedAdvisors]
+                .filter(a => (a.points || 0) >= 10)
+                .sort((a, b) => (b.points || 0) - (a.points || 0));
+            document.getElementById('ranking-total-advisors').textContent = `${ranked.length} Advisors`;
             document.getElementById('ranking-list-container').innerHTML = ranked.map((a, i) => `
                 <div class="flex items-center justify-between px-5 py-3.5">
                     <div class="flex items-center gap-3">
@@ -666,7 +718,7 @@
                         <div><p class="text-sm font-bold">${a.name}</p><p class="text-[11px] font-mono text-[#718493]">ID: ${a.id}</p></div>
                     </div>
                     <span class="px-3 py-1 rounded-full bg-brand-primary text-white text-xs font-bold">${a.points || 0} pts</span>
-                </div>`).join('');
+                </div>`).join('') || `<p class="p-6 text-center text-xs text-[#718493]">এখনো কোনো অ্যাডভাইজারের ১০ পয়েন্ট পূর্ণ হয়নি।</p>`;
         }
         let charts = {};
         function renderCharts() {
@@ -708,10 +760,13 @@
         async function saveUploadedBanner() {
             if (!pendingBannerFile) return;
             let url = document.getElementById('admin-banner-preview').src;
-            if (storage && fStore && db && fDb) {
-                const r = fStore.ref(storage, 'portal_banner/live_poster');
-                await fStore.uploadBytes(r, pendingBannerFile);
-                url = await fStore.getDownloadURL(r);
+            try {
+                showToast('ব্যানার আপলোড হচ্ছে...', 'info');
+                url = await uploadToCloudinary(pendingBannerFile, 'portal_banner');
+            } catch (err) {
+                return showToast(err.message, 'error');
+            }
+            if (db && fDb) {
                 await fDb.setDoc(fDb.doc(db, 'settings', 'branding'), { bannerUrl: url }, { merge: true });
             }
             cachedSettings.bannerUrl = url;
